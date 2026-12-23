@@ -91,3 +91,33 @@ bash .claude/hooks/sentry.sh launch; echo $?
 - 拦住一批中国大陆网站、代码托管和镜像。
 
 这些限制是参考用的。朋友的项目如果路径不同，按自己的项目改，不要原样照搬不存在的路径。
+
+## 后台出口守护（可选）
+
+除了启动前检查和钩子拦截，包里还提供了一个 Mac 后台守护脚本 `后台守护/exit-watch.sh`，用于在使用过程中持续盯住出口：
+
+- **平时静默**：没开 Claude 桌面版、终端版（以及你可选登记的专用浏览器）时，不发任何网络请求。
+- **多网站轮流查**：运行期间每隔 5 秒在 4 个公开出口查询网站（Cloudflare、api.country.is、ifconfig.co、ipinfo.io）之间轮流查询，降低单个网站限流风险。
+- **报错交叉核对**：某个网站偶发超时或报错时，会立即依次用其余网站复核；只要有任意一个查询正常且出口符合要求就继续运行。
+- **自动关闭提醒**：一旦 4 个网站全报错（断网）、出口不在允许国家名单、或者使用中途出口 IP 发生变化，立刻自动关闭 Claude 桌面版和终端版（以及登记的专用浏览器），并弹出系统通知。
+
+### 安装后台守护
+
+```bash
+mkdir -p ~/.local/bin ~/Library/LaunchAgents
+cp 后台守护/exit-watch.sh ~/.local/bin/exit-watch.sh
+chmod +x ~/.local/bin/exit-watch.sh
+```
+
+先测一下 4 个查询网站是否通畅：
+
+```bash
+bash ~/.local/bin/exit-watch.sh --check-once
+```
+
+把 `后台守护/com.claude-sentry.exit-watch.plist` 里的 `YOUR_USERNAME` 改成你的 Mac 用户名（如需连带监控专门挂网页版的浏览器，可在 `CLAUDE_WATCH_BROWSERS` 里填 `Firefox` 或 `Chrome`），然后复制到 `~/Library/LaunchAgents/` 并启用：
+
+```bash
+cp 后台守护/com.claude-sentry.exit-watch.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.claude-sentry.exit-watch.plist
+```
